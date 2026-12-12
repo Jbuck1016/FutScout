@@ -908,7 +908,11 @@ function metricCard(g,pm,full){
         ' aria-label="Plot '+esc(d.label)+' actions on the pitch"'+
         ' onclick="drill(\''+d.key+'\')" title="'+esc((d.definition||'')+lower)+' Click to see these actions on the pitch.">'+esc(d.label)+'<span class="dico" aria-hidden="true">◱</span></button>'
       : '<span title="'+esc((d.definition||'')+lower)+'">'+esc(d.label)+'</span>';
-    const note=!hasValue?(d.unit==='%'?'Missing · 0 attempts ≠ 0%':'Missing · not zero'):(pct===null?'No cohort':'');
+    /* A rate with no value is either suppressed below its attempt threshold or
+       has no sample at all. The definition carries the threshold ("Needs 25
+       attempts"), so say which; the old label claimed 0 attempts for both. */
+    const needs=(/needs (\d+) attempts/i.exec(d.definition||'')||[])[1];
+    const note=!hasValue?(d.unit==='%'?(needs?'Not shown · under '+needs+' attempts':'No sample · not 0%'):'Missing · not zero'):(pct===null?'No cohort':'');
     h+='<tr data-mk="'+esc(d.key)+'"'+(LAST_DRILL===d.key?' class="sel"':'')+'><td class="mt-name">'+name+'</td>'+
        '<td class="r">'+(hasValue?fmt(r.value,d.unit):'<span class="fs-missing">—</span>')+'</td>'+
        (note?'<td colspan="2"><span class="fs-missing">'+note+'</span></td>':'<td class="r">'+pctText(pct)+'</td><td>'+pctBar(pct)+'</td>')+'</tr>';
@@ -1664,15 +1668,24 @@ function compareCard(slot,p,data,groups){
 async function renderCompare(){
   const request=++viewGeneration;
   const main=document.getElementById('main');
+  /* Opened from a profile, Compare starts on that player: he goes into slot A,
+     the role pool follows him, and slot B waits to be picked. Before this it
+     loaded the first two names in the default pool, neither of them chosen.
+     Skipped once the reader has picked a pool by hand (CMP.manual). */
+  let fromProfile=false;
+  if(!CMP.a&&!CMP.b&&!CMP.manual&&SEL){
+    const cur=playerOf(SEL);
+    if(cur&&POOLS.includes(cur.pool)&&cur.nineties>=MIN90&&teamInLeague(cur.team)){CMP.pool=cur.pool;CMP.a=String(SEL);fromProfile=true}
+  }
   const pool=PLAYERS.filter(function(p){return p.pool===CMP.pool&&p.nineties>=MIN90&&teamInLeague(p.team)})
                     .sort(function(a,b){return (a.player_name||'').localeCompare(b.player_name||'')});
   if(!CMP.a&&pool[0])CMP.a=pool[0].player_id;
-  if(!CMP.b){const other=pool.find(function(p){return p.player_id!==CMP.a});if(other)CMP.b=other.player_id}
+  if(!CMP.b&&!fromProfile){const other=pool.find(function(p){return p.player_id!==CMP.a});if(other)CMP.b=other.player_id}
   const groups=compareGroups();
   if(CMP.grp!=='All'&&groups.indexOf(CMP.grp)<0)CMP.grp='All';
   const ctrl='<div class="pl-head"><div><h2 class="fs-title">Compare</h2>'+
     '<p class="fs-sub">Two players, each read against his own league-and-role cohort. The bars are not a league-strength adjustment.</p></div></div>'+
-    '<div class="fs-fields"><div class="fs-field"><label for="cmpPool">Role pool</label><select id="cmpPool" onchange="CMP.pool=this.value;CMP.a=null;CMP.b=null;renderCompare()">'+
+    '<div class="fs-fields"><div class="fs-field"><label for="cmpPool">Role pool</label><select id="cmpPool" onchange="CMP.pool=this.value;CMP.a=null;CMP.b=null;CMP.manual=true;renderCompare()">'+
       POOLS.map(function(p){return '<option value="'+p+'"'+(CMP.pool===p?' selected':'')+'>'+POOL_NAME[p]+'</option>'}).join('')+'</select></div>'+
     '<div class="fs-field"><label for="cmpGrp">Category · drives both tables</label><select id="cmpGrp" onchange="CMP.grp=this.value;renderCompare()"><option value="All"'+(CMP.grp==='All'?' selected':'')+'>All categories</option>'+
       groups.map(function(g){return '<option value="'+esc(g)+'"'+(CMP.grp===g?' selected':'')+'>'+esc(g)+'</option>'}).join('')+'</select></div></div>'+playerChoiceList('comparePlayers',CMP.pool);
