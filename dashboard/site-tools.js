@@ -188,7 +188,7 @@
         '<div class="fs-ws-right"><span class="fs-pop" id="fsPop"></span><span class="fs-actions" id="fsActionsSlot"></span></div>' +
       '</div>' +
       '<div class="fs-banner fs-banner-stale fs-shell-stale" id="fsStale" hidden>' +
-        '<span class="fs-banner-label">Stale</span>' +
+        '<span class="fs-banner-label" id="fsStaleLabel">Stale</span>' +
         '<span class="fs-banner-text" id="fsStaleText"></span>' +
         '<button type="button" class="fs-k" id="fsStaleRefresh">Refresh</button>' +
       '</div>';
@@ -317,11 +317,16 @@
     els.freshText.textContent = 'Data ' + s.text + ' · ' + s.age;
     els.fresh.title = (freshnessFromPage ? 'Snapshot reported by this page.' : 'Shared analytics snapshot (v_analytics_as_of). This page reports no snapshot of its own.') +
       ' Age is measured from the last completed analytics rebuild, not from this page load.';
-    els.stale.hidden = !s.stale;
-    if (s.stale) {
+    els.stale.hidden = !(s.stale || newerSnapshot);
+    els.shell.querySelector('#fsStaleLabel').textContent = s.stale ? 'Stale' : 'New data';
+    if (newerSnapshot && !s.stale) {
+      els.shell.querySelector('#fsStaleText').textContent = 'Newer data was published ' + fmtSnapshot(newerSnapshot) +
+        '. This page still shows the ' + s.text + ' snapshot.';
+    } else if (s.stale) {
       els.shell.querySelector('#fsStaleText').textContent = 'Snapshot ' + s.text + ', ' + s.age + '. ' +
         (s.rule === 'source' ? 'The source marks this rebuild as stale.' : 'Older than the provisional ' + (STALE_FALLBACK_HOURS / 24) + '-day threshold.') +
-        ' Data coverage is still updating. The date above is the last successful verification; newer matches may be missing.';
+        (newerSnapshot ? ' Newer data was published ' + fmtSnapshot(newerSnapshot) + '; refresh to load it.'
+          : ' Data coverage is still updating. The date above is the last successful verification; newer matches may be missing.');
     }
   }
   function setFreshness(row, fromPage) {
@@ -344,6 +349,30 @@
       .then(function (rows) { if (!freshnessFromPage && rows && rows[0]) setFreshness(rows[0], false); })
       .catch(function () {});
   }
+  /* A tab left open across a rebuild keeps the snapshot it loaded with, which is
+     true of what is on screen but hides that newer data exists. When the tab
+     comes back into view, ask once a minute at most; if a later snapshot has been
+     published, say so and offer the reload. The date in the top bar is not
+     changed, because the page's contents have not changed. */
+  var newerSnapshot = null, lastFreshCheck = 0;
+  function checkForNewerSnapshot() {
+    if (!mounted || document.visibilityState !== 'visible') return;
+    var now = Date.now();
+    if (now - lastFreshCheck < 60000) return;
+    lastFreshCheck = now;
+    var shown = freshnessState();
+    if (!shown) return;
+    fetch(SB + '/rest/v1/v_analytics_as_of?select=as_of', {headers: HD})
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (rows) {
+        var d = rows && rows[0] && rows[0].as_of ? new Date(rows[0].as_of) : null;
+        if (!d || isNaN(d)) return;
+        if (d.getTime() - shown.date.getTime() > 60000) { newerSnapshot = d; renderFreshness(); }
+      })
+      .catch(function () {});
+  }
+  document.addEventListener('visibilitychange', checkForNewerSnapshot);
+  window.addEventListener('focus', checkForNewerSnapshot);
   function snapshotStamp() {
     var s = freshnessState();
     return s ? {snapshot: s.date.toISOString(), text: s.text, age: s.age, stale: s.stale} : null;
@@ -407,17 +436,43 @@
     }).catch(function (error) { entityPromise = null; throw error; });
     return entityPromise;
   }
+  /* Search ranking. The lists arrive ordered by minutes played, and a plain
+     substring filter kept that order, so "saka" returned Sakamoto above Saka.
+     Rank by how well the name matches first: the whole name, then a whole word,
+     then the start of a word, then anywhere. Ties keep the incoming order.
+     Accents are folded both ways, so "odegaard" finds Ødegaard. */
+  function foldText(s) {
+    return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/œ/g, 'oe').replace(/ß/g, 'ss').replace(/đ/g, 'd').replace(/ł/g, 'l').replace(/ı/g, 'i')
+      .replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  function matchRank(name, q) {
+    var n = foldText(name);
+    if (n === q) return 0;
+    if ((' ' + n + ' ').indexOf(' ' + q + ' ') >= 0) return 1;
+    if ((' ' + n).indexOf(' ' + q) >= 0) return 2;
+    return n.indexOf(q) >= 0 ? 3 : -1;
+  }
+  function bestMatches(list, nameOf, q, limit) {
+    var hits = [];
+    for (var i = 0; i < list.length; i++) {
+      var r = matchRank(nameOf(list[i]), q);
+      if (r >= 0) hits.push({x: list[i], r: r, i: i});
+    }
+    hits.sort(function (a, b) { return a.r - b.r || a.i - b.i; });
+    return hits.slice(0, limit).map(function (h) { return h.x; });
+  }
   function entitySearch(query) {
-    var v = String(query || '').toLowerCase().trim();
+    var v = foldText(query);
     if (!v) return Promise.resolve([]);
     return loadEntities().then(function (d) {
-      var p = d.players.filter(function (x) { return (x.name || '').toLowerCase().indexOf(v) >= 0; }).slice(0, 7).map(function (x) {
+      var p = bestMatches(d.players, function (x) { return x.name; }, v, 7).map(function (x) {
         return {kind: 'player', tag: x.pool || 'PL', name: x.name, meta: d.tname(x.team) + ' · ' + x.n90.toFixed(1) + '×90', href: 'players.html?player=' + encodeURIComponent(x.id)};
       });
-      var t = d.teams.filter(function (x) { return d.tname(x.team).toLowerCase().indexOf(v) >= 0; }).slice(0, 5).map(function (x) {
+      var t = bestMatches(d.teams, function (x) { return d.tname(x.team); }, v, 5).map(function (x) {
         return {kind: 'team', tag: 'TEAM', name: d.tname(x.team), meta: x.matches + ' matches', href: 'teams.html?team=' + encodeURIComponent(x.team)};
       });
-      var m = d.matches.filter(function (x) { return (d.tname(x.home_team) + ' ' + d.tname(x.away_team)).toLowerCase().indexOf(v) >= 0; }).slice(0, 4).map(function (x) {
+      var m = bestMatches(d.matches, function (x) { return d.tname(x.home_team) + ' ' + d.tname(x.away_team); }, v, 4).map(function (x) {
         return {kind: 'match', tag: 'MTCH', name: d.tname(x.home_team) + ' ' + x.home_score + '–' + x.away_score + ' ' + d.tname(x.away_team), meta: String(x.date).slice(0, 10), href: 'match.html?game=' + encodeURIComponent(x.game_id)};
       });
       return p.concat(t, m);
