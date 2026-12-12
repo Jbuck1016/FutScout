@@ -70,7 +70,7 @@
   var root = document.documentElement;
   var mounted = false, adopted = false;
   var els = {};
-  var freshness = null, freshnessFromPage = false, scopeReg = null;
+  var freshness = null, freshnessFromPage = false, freshnessOwn = null, scopeReg = null;
 
   function esc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, function (char) {
@@ -155,9 +155,15 @@
         }).join('') + '</div></details>';
     }).join('');
   }
+  /* The stored scope is a feed code ("USA-MLS", "ENG-Premier League"). A page
+     that cannot filter by league shows it greyed in the top bar, so it is
+     printed as the league's name, without the three-letter country prefix. */
+  function leagueName(code) {
+    return String(code == null ? '' : code).replace(/^[A-Z]{3}-/, '');
+  }
   function scopeLabel() {
     var v = store('local', 'leagueScope') || 'ALL';
-    return v === 'ALL' ? 'All leagues' : v;
+    return v === 'ALL' ? 'All leagues' : leagueName(v);
   }
 
   function mount() {
@@ -177,7 +183,8 @@
           '<label class="fs-scope"><span class="fs-lab">Scope</span><span class="fs-scope-slot" id="fsScopeSlot">' +
             '<select id="fsScopeSel" disabled aria-label="League scope" title="This page does not filter by league. The scope you chose elsewhere is kept."><option>' + esc(scopeLabel()) + '</option></select>' +
           '</span></label>' +
-          '<span class="fs-fresh" id="fsFresh" role="status"><i class="fs-dot" aria-hidden="true"></i><span id="fsFreshText">Data &hellip;</span></span>' +
+          '<span class="fs-fresh" id="fsFresh" role="status"><i class="fs-dot" aria-hidden="true"></i><span id="fsFreshText">Data &hellip;</span>' +
+            '<button type="button" class="fs-k" id="fsFreshRetry" hidden>Retry</button></span>' +
           '<span class="fs-goto" id="fsGoto"><button type="button" class="fs-k" id="fsGotoBtn" aria-haspopup="dialog" aria-controls="fsPalette">Go to <kbd>' + (mac ? '&#8984;K' : 'Ctrl K') + '</kbd></button></span>' +
           '<button type="button" class="fs-k" id="fsThemeBtn" aria-pressed="' + isDark() + '" aria-label="Dark theme" title="Switch between the light and dark theme for the whole site">Theme</button>' +
         '</div>' +
@@ -199,6 +206,7 @@
     els.theme = shell.querySelector('#fsThemeBtn');
     els.fresh = shell.querySelector('#fsFresh');
     els.freshText = shell.querySelector('#fsFreshText');
+    els.freshRetry = shell.querySelector('#fsFreshRetry');
     els.stale = shell.querySelector('#fsStale');
     els.pop = shell.querySelector('#fsPop');
     els.crumb = shell.querySelector('#fsCrumb');
@@ -207,6 +215,7 @@
     shell.querySelector('#fsGotoBtn').addEventListener('click', function () { openPalette(''); });
     shell.querySelector('#fsBurger').addEventListener('click', function () { openPalette(''); });
     shell.querySelector('#fsStaleRefresh').addEventListener('click', function () { location.reload(); });
+    els.freshRetry.addEventListener('click', function () { els.freshText.textContent = 'Data \u2026'; els.freshRetry.hidden = true; loadSharedFreshness(true); });
     wireMenus(shell.querySelector('#fsGroups'));
     renderFreshness();
 
@@ -301,17 +310,30 @@
     var hours = Math.max(0, (Date.now() - date.getTime()) / 36e5);
     var stale = typeof freshness.is_stale === 'boolean' ? freshness.is_stale : hours > STALE_FALLBACK_HOURS;
     return {date: date, hours: hours, stale: stale, rule: typeof freshness.is_stale === 'boolean' ? 'source' : 'fallback',
-      text: fmtSnapshot(date), age: Math.round(hours) + 'h old'};
+      text: fmtSnapshot(date), age: hours < 72 ? Math.round(hours) + 'h old' : Math.round(hours / 24) + 'd old'};
   }
   function renderFreshness() {
     if (!mounted) return;
     var s = freshnessState();
     els.fresh.classList.toggle('is-stale', !!(s && s.stale));
     els.fresh.classList.toggle('is-missing', !s);
+    els.freshRetry.hidden = !(freshnessFailed && !s);
     if (!s) {
-      els.freshText.textContent = 'Data snapshot not reported';
-      els.fresh.title = 'No analytics snapshot time has been supplied to this page.';
+      els.freshText.textContent = freshnessFailed ? 'Data date not loaded' : 'Data snapshot not reported';
+      els.fresh.title = freshnessFailed ? 'The request for the last rebuild time failed, so this page cannot say how old its data is. Retry asks again; nothing else on the page is affected.'
+        : 'No analytics snapshot time has been supplied to this page.';
       els.stale.hidden = true;
+      return;
+    }
+    /* A page whose contents are dated by something other than the analytics
+       rebuild (the forecast bundle) names that thing here, so the top bar and
+       the page make one claim about one date instead of two about two. */
+    if (freshnessOwn) {
+      els.freshText.textContent = freshnessOwn.noun + ' ' + s.text + ' · ' + s.age;
+      els.fresh.title = freshnessOwn.title || 'Date reported by this page for its own contents.';
+      els.stale.hidden = !(s.stale && freshnessOwn.staleText);
+      els.shell.querySelector('#fsStaleLabel').textContent = 'Stale';
+      els.shell.querySelector('#fsStaleText').textContent = freshnessOwn.staleText || '';
       return;
     }
     els.freshText.textContent = 'Data ' + s.text + ' · ' + s.age;
@@ -329,8 +351,16 @@
           : ' Data coverage is still updating. The date above is the last successful verification; newer matches may be missing.');
     }
   }
-  function setFreshness(row, fromPage) {
-    if (row && row.as_of) {
+  /* own = {noun, title, staleText}: the date belongs to this page's own
+     contents, not to the analytics rebuild. It is shown under its own noun and
+     is never cached as the shared snapshot for other pages. */
+  function setFreshness(row, fromPage, own) {
+    if (row && row.as_of && own && own.noun) {
+      freshness = {as_of: row.as_of, is_stale: row.is_stale};
+      freshnessFromPage = true;
+      freshnessOwn = own;
+    } else if (row && row.as_of) {
+      if (freshnessOwn) return;
       freshness = {as_of: row.as_of, is_stale: row.is_stale, hours_old: row.hours_old};
       freshnessFromPage = fromPage !== false;
       store('session', 'fsSnapshot', JSON.stringify(freshness));
@@ -339,15 +369,24 @@
     }
     renderFreshness();
   }
-  function loadSharedFreshness() {
-    if (freshness) return;
-    var cached = store('session', 'fsSnapshot');
-    if (cached) { try { freshness = JSON.parse(cached); freshnessFromPage = false; renderFreshness(); } catch (e) {} }
+  /* A failed read used to leave "Data snapshot not reported" in the top bar,
+     which reads as "this page has no date" when the truth is "the request
+     failed". It now says so and offers the retry. */
+  var freshnessFailed = false;
+  function loadSharedFreshness(retry) {
+    if (freshness && !retry) return;
+    if (!retry) {
+      var cached = store('session', 'fsSnapshot');
+      if (cached) { try { freshness = JSON.parse(cached); freshnessFromPage = false; renderFreshness(); } catch (e) {} }
+    }
     /* The same read the player and team pages already make. */
     fetch(SB + '/rest/v1/v_analytics_as_of?select=*', {headers: HD})
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (rows) { if (!freshnessFromPage && rows && rows[0]) setFreshness(rows[0], false); })
-      .catch(function () {});
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function (rows) {
+        freshnessFailed = false;
+        if (!freshnessFromPage && rows && rows[0]) setFreshness(rows[0], false); else renderFreshness();
+      })
+      .catch(function () { freshnessFailed = true; renderFreshness(); });
   }
   /* A tab left open across a rebuild keeps the snapshot it loaded with, which is
      true of what is on screen but hides that newer data exists. When the tab
@@ -356,7 +395,7 @@
      changed, because the page's contents have not changed. */
   var newerSnapshot = null, lastFreshCheck = 0;
   function checkForNewerSnapshot() {
-    if (!mounted || document.visibilityState !== 'visible') return;
+    if (!mounted || freshnessOwn || document.visibilityState !== 'visible') return;
     var now = Date.now();
     if (now - lastFreshCheck < 60000) return;
     lastFreshCheck = now;
@@ -871,6 +910,7 @@
     mount: mount,
     adopt: adopt,
     registerScope: registerScope,
+    leagueName: leagueName,
     setScopeValue: setScopeValue,
     setFreshness: setFreshness,
     snapshot: snapshotStamp,
