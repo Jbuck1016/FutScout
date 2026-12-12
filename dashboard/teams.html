@@ -182,7 +182,7 @@ button.tm-tile:hover{background:var(--panel2)}
     </div>
     <div class="tm-railblock fs-rail-full" id="railRank" hidden></div>
   </aside>
-  <div class="fs-canvas main" id="main" data-fs-app><div class="fs-stack" aria-busy="true"><div class="fs-skel title"></div><div class="fs-skel block"></div><div class="fs-skel block"></div></div></div>
+  <main class="fs-canvas main" id="main" data-fs-app><div class="fs-stack" aria-busy="true"><div class="fs-skel title"></div><div class="fs-skel block"></div><div class="fs-skel block"></div></div></main>
 </div>
 <div class="tm-tip" id="tip"></div>
 <script>
@@ -352,8 +352,22 @@ async function init(){
     }
     restoreTeamURL();renderLeaguePicker();renderTabs();renderList();wireTips();updateHdr();draw();
     if(!TEAMS.length)document.getElementById('main').innerHTML=emptyState('No teams returned','The team aggregate returned zero rows, so there is nothing to profile yet. This is an empty response, not a failed one.','<button type="button" class="fs-btn" onclick="location.reload()">Reload</button>');
-  }catch(e){document.getElementById('main').innerHTML=loadFailed(e)}
+  }catch(e){
+    /* The workspace line and the directory count used to keep saying
+       "loading…" beside the error, so the page claimed both at once. */
+    document.getElementById('hdrSub').textContent='not loaded';
+    document.getElementById('tcount').textContent='Team list not loaded';
+    document.getElementById('main').innerHTML=loadFailed(e);
+  }
 }
+/* A team's name is the page heading when a profile is open. Rankings, empty
+   and failed states have no visible h1, so they get the page name for the
+   document outline and screen readers. */
+function ensurePageHeading(){
+  const main=document.getElementById('main');
+  if(main&&!main.querySelector('h1')){const h=document.createElement('h1');h.className='fs-sr';h.textContent='Team profiles';main.prepend(h)}
+}
+new MutationObserver(ensurePageHeading).observe(document.getElementById('main'),{childList:true});
 /* Page tabs only. The shell moves this strip into the workspace row. */
 function renderTabs(){document.getElementById('tabs').innerHTML=
   TABS.map(function(t){
