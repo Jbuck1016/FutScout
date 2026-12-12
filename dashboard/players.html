@@ -1668,19 +1668,18 @@ function compareCard(slot,p,data,groups){
 async function renderCompare(){
   const request=++viewGeneration;
   const main=document.getElementById('main');
-  /* Opened from a profile, Compare starts on that player: he goes into slot A,
-     the role pool follows him, and slot B waits to be picked. Before this it
-     loaded the first two names in the default pool, neither of them chosen.
-     Skipped once the reader has picked a pool by hand (CMP.manual). */
-  let fromProfile=false;
-  if(!CMP.a&&!CMP.b&&!CMP.manual&&SEL){
+  /* Compare only ever shows players somebody chose. Opened from a profile,
+     that player goes into slot A, the role pool follows him, and slot B waits
+     to be picked. While slot B is empty, slot A keeps following the open
+     profile (CMP.auto remembers A was filled this way, so a name picked by
+     hand in slot A is left alone). With no usable profile open, both slots
+     start empty. Before this the page loaded the first two names in the pool
+     alphabetically, neither of them chosen. Skipped once the reader has
+     picked a pool by hand (CMP.manual). */
+  if(!CMP.b&&!CMP.manual&&SEL&&(!CMP.a||CMP.a===CMP.auto)){
     const cur=playerOf(SEL);
-    if(cur&&POOLS.includes(cur.pool)&&cur.nineties>=MIN90&&teamInLeague(cur.team)){CMP.pool=cur.pool;CMP.a=String(SEL);fromProfile=true}
+    if(cur&&POOLS.includes(cur.pool)&&cur.nineties>=MIN90&&teamInLeague(cur.team)){CMP.pool=cur.pool;CMP.a=String(SEL);CMP.auto=CMP.a}
   }
-  const pool=PLAYERS.filter(function(p){return p.pool===CMP.pool&&p.nineties>=MIN90&&teamInLeague(p.team)})
-                    .sort(function(a,b){return (a.player_name||'').localeCompare(b.player_name||'')});
-  if(!CMP.a&&pool[0])CMP.a=pool[0].player_id;
-  if(!CMP.b&&!fromProfile){const other=pool.find(function(p){return p.player_id!==CMP.a});if(other)CMP.b=other.player_id}
   const groups=compareGroups();
   if(CMP.grp!=='All'&&groups.indexOf(CMP.grp)<0)CMP.grp='All';
   const ctrl='<div class="pl-head"><div><h2 class="fs-title">Compare</h2>'+
