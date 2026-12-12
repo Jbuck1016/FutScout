@@ -107,7 +107,15 @@
   }
 
   /* ---------- Theme: one global control ---------- */
+  /* Light only, for now (12 Dec 2026). The dark theme is switched off here, in
+     one place: every page renders light whatever the saved choice, a ?theme=
+     link or the system setting says, and the THEME button is not drawn. The
+     dark tokens in theme.css and each page's canvas palette are untouched, and
+     a saved preference is left in storage, so setting this to false brings
+     dark mode back exactly as it was. */
+  var LIGHT_ONLY = true;
   function storedTheme() {
+    if (LIGHT_ONLY) return 'light';
     var t = null;
     try { t = new URLSearchParams(location.search).get('theme'); } catch (e) {}
     if (t !== 'dark' && t !== 'light') t = store('local', 'theme');
@@ -119,6 +127,7 @@
     return !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
   }
   function applyTheme(theme, announce) {
+    if (LIGHT_ONLY) theme = 'light';
     if (theme) root.setAttribute('data-theme', theme); else root.removeAttribute('data-theme');
     /* Page scripts that draw to canvas still ask html.dark which palette to
        use, so the class follows the attribute. It selects nothing in CSS. */
@@ -127,6 +136,7 @@
     if (announce) window.dispatchEvent(new CustomEvent('fs:theme', {detail: {theme: theme, dark: isDark()}}));
   }
   function toggleTheme() {
+    if (LIGHT_ONLY) { applyTheme('light', false); return; }
     var next = isDark() ? 'light' : 'dark';
     store('local', 'theme', next);
     applyTheme(next, true);
@@ -195,7 +205,7 @@
           '<span class="fs-fresh" id="fsFresh" role="status"><i class="fs-dot" aria-hidden="true"></i><span id="fsFreshText">Data &hellip;</span>' +
             '<button type="button" class="fs-k" id="fsFreshRetry" hidden>Retry</button></span>' +
           '<span class="fs-goto" id="fsGoto"><button type="button" class="fs-k" id="fsGotoBtn" aria-haspopup="dialog" aria-controls="fsPalette">Go to <kbd>' + (mac ? '&#8984;K' : 'Ctrl K') + '</kbd></button></span>' +
-          '<button type="button" class="fs-k" id="fsThemeBtn" aria-pressed="' + isDark() + '" aria-label="Dark theme" title="Switch between the light and dark theme for the whole site">Theme</button>' +
+          (LIGHT_ONLY ? '' : '<button type="button" class="fs-k" id="fsThemeBtn" aria-pressed="' + isDark() + '" aria-label="Dark theme" title="Switch between the light and dark theme for the whole site">Theme</button>') +
         '</div>' +
       '</div>' +
       '<div class="fs-ws">' +
@@ -220,7 +230,7 @@
     els.pop = shell.querySelector('#fsPop');
     els.crumb = shell.querySelector('#fsCrumb');
 
-    els.theme.addEventListener('click', toggleTheme);
+    if (els.theme) els.theme.addEventListener('click', toggleTheme);
     shell.querySelector('#fsGotoBtn').addEventListener('click', function () { openPalette(''); });
     shell.querySelector('#fsBurger').addEventListener('click', function () { openPalette(''); });
     shell.querySelector('#fsStaleRefresh').addEventListener('click', function () { location.reload(); });
@@ -932,7 +942,7 @@
     entitySearch: entitySearch,
     observeNarrow: observeNarrow,
     isDark: isDark,
-    setTheme: function (theme) { store('local', 'theme', theme); applyTheme(theme, true); },
+    setTheme: function (theme) { if (LIGHT_ONLY) { applyTheme('light', false); return; } store('local', 'theme', theme); applyTheme(theme, true); },
     toggleTheme: toggleTheme
   };
 
