@@ -55,16 +55,45 @@
 .lgchip[aria-pressed="true"] small{color:inherit}
 .lgstrip .fs-skel{width:130px;height:var(--tap)}
 
-/* ---- destination groups ---- */
-.groups{display:flex;flex-direction:column;gap:var(--s3)}
-.grp{display:grid;grid-template-columns:72px minmax(0,1fr);gap:var(--s4);align-items:start;padding-top:var(--s3);border-top:1px solid var(--rule)}
-.grp-h{margin:0;padding-top:var(--s3)}
-.grp-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:var(--s3);min-width:0}
-.dest{display:flex;flex-direction:column;gap:var(--s1);min-width:0;padding:var(--s3) var(--s4);background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius);color:var(--ink);text-decoration:none}
-.dest:hover{background:var(--panel2);border-color:var(--ink)}
-.dest-t{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--s1) var(--s3);font:500 16px/1.2 var(--display)}
-.dest-d{font:400 11px/1.4 var(--body);color:var(--muted)}
-.dest-n{margin-top:auto;padding-top:var(--s1);font:400 11px/1.3 var(--mono);font-variant-numeric:tabular-nums;color:var(--ink)}
+/* ---- destination groups ----
+   Slim rows in columns, one list per group. On a wide screen there are four
+   columns and Analyze and Write share the first, because both start from a
+   match. The markup stays in menu order, so the phone layout and the tab order
+   still follow the top bar. Each row is a name, its live count where one
+   exists, and one short line; the full sentence is the row's title. */
+.groups{display:block}
+.grp{min-width:0;margin:0 0 var(--s5);break-inside:avoid}
+.grp:last-child{margin-bottom:0}
+.grp-h{margin:0 0 var(--s2)}
+.grp-list{background:var(--panel);border:1px solid var(--rule);border-radius:var(--radius)}
+.dest{display:block;min-width:0;padding:var(--s3) var(--s4);border-bottom:1px solid var(--rule2);color:var(--ink);text-decoration:none}
+.dest:last-child{border-bottom:0}
+.dest:hover{background:var(--panel2)}
+.dest:focus-visible{outline-offset:-2px}
+.dest-t{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 var(--s3)}
+.dest-name{font:500 15px/1.3 var(--display)}
+.dest-t .fs-tag{align-self:center}
+.dest-n{margin-left:auto;font:400 11px/1.3 var(--mono);font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
+.dest-d{display:block;margin-top:2px;font:400 11px/1.4 var(--body);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:761px){
+  .groups{columns:2;column-gap:var(--s5)}
+}
+@media (min-width:1000px){
+  .groups{columns:3}
+}
+/* 1220px is the narrowest width at which every name and its count share a line
+   (widest pair measured at 257px against a 263px row). Below it the lists flow
+   into three balanced columns instead; a count that ever outgrows its row drops
+   under the name rather than overflowing. */
+@media (min-width:1220px){
+  .groups{display:grid;columns:auto;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:auto 1fr;gap:var(--s5);align-items:start}
+  .grp{margin:0}
+  .grp[data-g="analyze"]{grid-column:1;grid-row:1}
+  .grp[data-g="write"]{grid-column:1;grid-row:2}
+  .grp[data-g="scout"]{grid-column:2;grid-row:1/span 2}
+  .grp[data-g="models"]{grid-column:3;grid-row:1/span 2}
+  .grp[data-g="learn"]{grid-column:4;grid-row:1/span 2}
+}
 
 /* ---- league tables and leaders ---- */
 .intel-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--s2) var(--s4);padding-top:var(--s3);border-top:1px solid var(--ink);scroll-margin-top:var(--s4)}
@@ -91,9 +120,6 @@
   .find-box{height:44px}
   .lgstrip{flex-wrap:nowrap;overflow-x:auto;padding-bottom:var(--s1);scrollbar-width:thin}
   .lgstrip>*{flex:0 0 auto}
-  .grp{grid-template-columns:minmax(0,1fr);gap:var(--s2)}
-  .grp-h{padding-top:0}
-  .grp-cards{grid-template-columns:minmax(0,1fr)}
   .fs-panel-h .fs-seg{margin-left:0}
 }
 </style>
@@ -228,38 +254,39 @@ async function sbAll(t,p){p=p||{};const PG=1000;let all=[],off=0;
 
 /* ---------- destination groups ----------
    Built from the shell's registry, so the menus, the palette and these cards
-   are one list. This page only adds the blurb and, where one exists, the live
-   counter. */
+   are one list. This page only adds the short line (s), the full sentence
+   shown on hover (d) and, where one exists, the live counter. */
 const CARD={
-  'match.html':{d:'Any fixture, event by event: pass maps, networks, pressure, momentum, shape.',n:'nMatch'},
-  'sequences.html':{d:'Every possession chain, searchable by shape and pattern, with similarity across teams.',n:'nSeq'},
-  'players.html':{d:'Percentile profiles against role, DNA pillars, pitch maps, scatter, scout ranking.',n:'nPlayer'},
-  'teams.html':{d:'Style against the league, build-up and pressing, season maps, rankings, squads.',n:'nTeam'},
-  'insights.html':{d:'Recruitment reads from the data: standout profiles, key-man risk, how each side plays.',n:'nInsight'},
-  'search.html':{d:'Build a shortlist from behavioural traits: position, side, age, foot, role percentiles.',n:'nSearch'},
-  'market-values.html':{d:'Player valuations joined to role, usage, league context, squad totals and coverage.',n:'nValue',n0:'open market desk'},
-  'model-review.html':{d:'Experimental match probabilities, expected goals, evidence and five-league season simulations.',tag:'Private shadow'},
-  'model-lab.html':{d:'Coefficients, candidate trials, holdout validation, match drivers, drift, calibration, shadow scoring.',tag:'Research desk'},
-  'match-review.html':{d:'One worked match: the forecast evidence as captured, read against the result.'},
-  'writing-lab.html':{d:'Paste a WhoScored match, build an evidence pack, annotate plots, draft, publish, reopen.'},
-  'quick-ingest.html':{d:'Paste one completed WhoScored match to load it and queue the governed analytics refresh.'},
-  'guide.html':{d:'How each metric is built, how to read the maps, how to build a shortlist, where numbers mislead.'},
-  'glossary.html':{d:'Every metric defined: the calculation, the league distribution, a worked example at each end.',n:'nMetric'},
-  'evidence-contracts.html':{d:'Zone, eligibility and measure definitions: the same name is not always the same measure.'},
-  'methodology.html':{d:'How the data is collected, scoped and modelled.'},
-  'validation.html':{d:'Claims graded by the evidence supporting them.'}
+  'match.html':{s:'Any fixture, event by event',d:'Any fixture, event by event: pass maps, networks, pressure, momentum, shape.',n:'nMatch'},
+  'sequences.html':{s:'Every chain, searchable by shape',d:'Every possession chain, searchable by shape and pattern, with similarity across teams.',n:'nSeq'},
+  'players.html':{s:'Percentile profiles against role',d:'Percentile profiles against role, DNA pillars, pitch maps, scatter, scout ranking.',n:'nPlayer'},
+  'teams.html':{s:'Style, build-up and pressing',d:'Style against the league, build-up and pressing, season maps, rankings, squads.',n:'nTeam'},
+  'insights.html':{s:'Standout profiles and key-man risk',d:'Recruitment reads from the data: standout profiles, key-man risk, how each side plays.',n:'nInsight'},
+  'search.html':{s:'Shortlist by behavioural traits',d:'Build a shortlist from behavioural traits: position, side, age, foot, role percentiles.',n:'nSearch'},
+  'market-values.html':{s:'Valuations with role and usage',d:'Player valuations joined to role, usage, league context, squad totals and coverage.',n:'nValue',n0:'open market desk'},
+  'model-review.html':{s:'Match probabilities and simulations',d:'Experimental match probabilities, expected goals, evidence and five-league season simulations.',tag:'Private shadow'},
+  'model-lab.html':{s:'Trials, validation and calibration',d:'Coefficients, candidate trials, holdout validation, match drivers, drift, calibration, shadow scoring.',tag:'Research desk'},
+  'match-review.html':{s:'One forecast read against the result',d:'One worked match: the forecast evidence as captured, read against the result.'},
+  'writing-lab.html':{s:'From a match to a published draft',d:'Paste a WhoScored match, build an evidence pack, annotate plots, draft, publish, reopen.'},
+  'quick-ingest.html':{s:'Load one completed match now',d:'Paste one completed WhoScored match to load it and queue the governed analytics refresh.'},
+  'guide.html':{s:'How to read the metrics and maps',d:'How each metric is built, how to read the maps, how to build a shortlist, where numbers mislead.'},
+  'glossary.html':{s:'Every metric defined, with examples',d:'Every metric defined: the calculation, the league distribution, a worked example at each end.',n:'nMetric'},
+  'evidence-contracts.html':{s:'Zones, eligibility and measures',d:'Zone, eligibility and measure definitions: the same name is not always the same measure.'},
+  'methodology.html':{s:'How the data is collected and modelled',d:'How the data is collected, scoped and modelled.'},
+  'validation.html':{s:'Claims graded by their evidence',d:'Claims graded by the evidence supporting them.'}
 };
 (function renderGroups(){
   const groups=((FS&&FS.destinations)||[]).filter(function(g){return g[0]!=='Home'});
   $('groups').innerHTML=groups.map(function(g){
     const gid='grp-'+g[0].toLowerCase();
-    return '<section class="grp" aria-labelledby="'+gid+'"><h2 class="fs-label grp-h" id="'+gid+'">'+esc(g[0])+'</h2>'+
-      '<div class="grp-cards">'+g[1].map(function(item){
+    return '<section class="grp" data-g="'+esc(g[0].toLowerCase())+'" aria-labelledby="'+gid+'"><h2 class="fs-label grp-h" id="'+gid+'">'+esc(g[0])+'</h2>'+
+      '<div class="grp-list">'+g[1].map(function(item){
         const c=CARD[item[1]]||{};
-        return '<a class="dest" href="'+esc(item[1])+'">'+
-          '<span class="dest-t">'+esc(item[0])+(c.tag?' <span class="fs-tag">'+esc(c.tag)+'</span>':'')+'</span>'+
-          (c.d?'<span class="dest-d">'+esc(c.d)+'</span>':'')+
-          (c.n?'<span class="dest-n" id="'+c.n+'">'+esc(c.n0||'…')+'</span>':'')+'</a>';
+        return '<a class="dest" href="'+esc(item[1])+'"'+(c.d?' title="'+esc(c.d)+'"':'')+'>'+
+          '<span class="dest-t"><span class="dest-name">'+esc(item[0])+'</span>'+
+          (c.tag?'<span class="fs-tag">'+esc(c.tag)+'</span>':'')+
+          (c.n?'<span class="dest-n" id="'+c.n+'">'+esc(c.n0||'…')+'</span>':'')+'</span>'+
+          (c.s?'<span class="dest-d">'+esc(c.s)+'</span>':'')+'</a>';
       }).join('')+'</div></section>';
   }).join('');
 })();
@@ -408,7 +435,7 @@ async function init(){
     })();
     renderSummary();
     setCount('nMatch',nf(MATCHES.length)+' played fixtures','Fixtures with a recorded score. Source: v_league_matches.');
-    setCount('nPlayer',nf(PLAYERS.length)+' players · season rows','Players with a season row. Source: mv_player_season.');
+    setCount('nPlayer',nf(PLAYERS.length)+' season rows','Players with a season row. Source: mv_player_season.');
     setCount('nTeam',nf(TEAMS.length)+' clubs','Teams with a season aggregate. Source: mv_team_all.');
     sbAll('metric_defs',{select:'key'}).then(function(defs){
       setCount('nMetric',defs.length+' metrics','Metric definitions. Source: metric_defs.');
@@ -427,7 +454,7 @@ async function init(){
         const u=new URL(SB+'/rest/v1/insights'); u.searchParams.set('select','id');
         const r=await fetch(u,{headers:Object.assign({},HD,{'Range':'0-0','Range-Unit':'items','Prefer':'count=exact'})});
         const cr=r.headers.get('content-range'); const n=cr?cr.split('/')[1]:null;
-        if(n) setCount('nInsight',n+' reads','Generated insight cards. Source: insights.');
+        if(n) setCount('nInsight',(+n).toLocaleString()+' reads','Generated insight cards. Source: insights.');
         else setCount('nInsight','count not reported');
       }catch(e){setCount('nInsight','count not reported')}
       try{
@@ -441,7 +468,7 @@ async function init(){
         const u3=new URL(SB+'/rest/v1/player_search'); u3.searchParams.set('select','player_id');
         const r3=await fetch(u3,{headers:Object.assign({},HD,{'Range':'0-0','Range-Unit':'items','Prefer':'count=exact'})});
         const cr3=r3.headers.get('content-range'); const n3=cr3?cr3.split('/')[1]:null;
-        if(n3) setCount('nSearch',nf(n3)+' players · search index','Players in the search index. Source: player_search. A different population from season rows.');
+        if(n3) setCount('nSearch',nf(n3)+' in search index','Players in the search index. Source: player_search. A different population from season rows.');
         else setCount('nSearch','count not reported');
       }catch(e){setCount('nSearch','count not reported')}
     })();
