@@ -334,8 +334,10 @@
       els.stale.hidden = !(s.stale && freshnessOwn.staleText);
       els.shell.querySelector('#fsStaleLabel').textContent = 'Stale';
       els.shell.querySelector('#fsStaleText').textContent = freshnessOwn.staleText || '';
+      els.shell.querySelector('#fsStaleRefresh').hidden = true;   /* a reload cannot make a saved bundle newer */
       return;
     }
+    els.shell.querySelector('#fsStaleRefresh').hidden = false;
     els.freshText.textContent = 'Data ' + s.text + ' · ' + s.age;
     els.fresh.title = (freshnessFromPage ? 'Snapshot reported by this page.' : 'Shared analytics snapshot (v_analytics_as_of). This page reports no snapshot of its own.') +
       ' Age is measured from the last completed analytics rebuild, not from this page load.';
