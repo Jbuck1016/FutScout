@@ -34,6 +34,7 @@
 .fs-menu a{display:flex;align-items:center;min-height:var(--tap);padding:0 var(--s4);border-left:3px solid transparent;
   color:var(--ink);text-decoration:none;font:400 13px/1.2 var(--body);white-space:nowrap}
 .fs-menu a:hover,.fs-menu a:focus-visible{background:var(--panel2)}
+.fs-ext{margin-left:auto;padding-left:var(--s4);font:400 10px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
 .fs-menu a[aria-current="page"]{border-left-color:var(--accent);background:var(--bg);font-weight:600}
 
 .fs-right{margin-left:auto;display:flex;align-items:center;gap:var(--s4);min-width:0}

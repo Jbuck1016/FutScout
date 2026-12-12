@@ -264,9 +264,11 @@ const CARD={
   'insights.html':{s:'Standout profiles and key-man risk',d:'Recruitment reads from the data: standout profiles, key-man risk, how each side plays.',n:'nInsight'},
   'search.html':{s:'Shortlist by behavioural traits',d:'Build a shortlist from behavioural traits: position, side, age, foot, role percentiles.',n:'nSearch'},
   'market-values.html':{s:'Valuations with role and usage',d:'Player valuations joined to role, usage, league context, squad totals and coverage.',n:'nValue',n0:'open market desk'},
+  'https://scouting-app-omega.vercel.app/':{s:'Match notes, profiles and reports',d:'The private scouting notebook: match notes, player profiles and scouting reports. A separate app with its own sign-in; opens in a new tab.',tag:'New tab'},
   'model-review.html':{s:'Match probabilities and simulations',d:'Experimental match probabilities, expected goals, evidence and five-league season simulations.',tag:'Private shadow'},
   'model-lab.html':{s:'Trials, validation and calibration',d:'Coefficients, candidate trials, holdout validation, match drivers, drift, calibration, shadow scoring.',tag:'Research desk'},
   'match-review.html':{s:'One forecast read against the result',d:'One worked match: the forecast evidence as captured, read against the result.'},
+  'https://story-briefer.vercel.app/':{s:'Who briefed a transfer story',d:'Reads a transfer report and weighs whether it was briefed by a club, an agent or nobody. A separate site with its own sign-in; opens in a new tab.',tag:'New tab'},
   'writing-lab.html':{s:'From a match to a published draft',d:'Paste a WhoScored match, build an evidence pack, annotate plots, draft, publish, reopen.'},
   'quick-ingest.html':{s:'Load one completed match now',d:'Paste one completed WhoScored match to load it and queue the governed analytics refresh.'},
   'guide.html':{s:'How to read the metrics and maps',d:'How each metric is built, how to read the maps, how to build a shortlist, where numbers mislead.'},
@@ -282,7 +284,7 @@ const CARD={
     return '<section class="grp" data-g="'+esc(g[0].toLowerCase())+'" aria-labelledby="'+gid+'"><h2 class="fs-label grp-h" id="'+gid+'">'+esc(g[0])+'</h2>'+
       '<div class="grp-list">'+g[1].map(function(item){
         const c=CARD[item[1]]||{};
-        return '<a class="dest" href="'+esc(item[1])+'"'+(c.d?' title="'+esc(c.d)+'"':'')+'>'+
+        return '<a class="dest" href="'+esc(item[1])+'"'+(/^https?:\/\//i.test(item[1])?' target="_blank" rel="noopener"':'')+(c.d?' title="'+esc(c.d)+'"':'')+'>'+
           '<span class="dest-t"><span class="dest-name">'+esc(item[0])+'</span>'+
           (c.tag?'<span class="fs-tag">'+esc(c.tag)+'</span>':'')+
           (c.n?'<span class="dest-n" id="'+c.n+'">'+esc(c.n0||'…')+'</span>':'')+'</span>'+

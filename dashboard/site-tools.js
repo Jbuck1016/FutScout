@@ -40,12 +40,14 @@
       ['Team profiles', 'teams.html'],
       ['Scouting insights', 'insights.html'],
       ['Player search', 'search.html'],
-      ['Market values', 'market-values.html']
+      ['Market values', 'market-values.html'],
+      ['Scouting notebook', 'https://scouting-app-omega.vercel.app/']
     ]],
     ['Models', [
       ['Domestic forecasts', 'model-review.html'],
       ['Model laboratory', 'model-lab.html'],
-      ['Worked match review', 'match-review.html']
+      ['Worked match review', 'match-review.html'],
+      ['Transfer Briefer', 'https://story-briefer.vercel.app/']
     ]],
     ['Write', [['Writing lab', 'writing-lab.html'], ['Quick ingest', 'quick-ingest.html']]],
     ['Learn', [
@@ -62,6 +64,13 @@
      the fallback for a snapshot that arrives without the flag. PROVISIONAL:
      seven days, pending a decision from the backend owner. */
   var STALE_FALLBACK_HOURS = 7 * 24;
+
+  /* A destination with a full address is another site (the Transfer Briefer).
+     It opens in a new tab and says so, because its own server refuses to be
+     framed and it keeps its own sign-in; this shell does not follow it there. */
+  function isExternal(href) { return /^https?:\/\//i.test(href); }
+  function extAttrs(href) { return isExternal(href) ? ' target="_blank" rel="noopener"' : ''; }
+  function extNote(href) { return isExternal(href) ? '<span class="fs-ext">new tab</span>' : ''; }
 
   var SB = 'https://xrsilhiffjoulyoqhdmp.supabase.co';
   var AK = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhyc2lsaGlmZmpvdWx5b3FoZG1wIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ2Nzc5NDAsImV4cCI6MjEwMDI1Mzk0MH0.3_ccOJi0SBKOwHGxhJL3fsWCSSLoxZumzt-KH4wO8OU';
@@ -151,7 +160,7 @@
         '<summary' + (active ? ' aria-current="true"' : '') + '>' + esc(group[0]) + '</summary>' +
         '<div class="fs-menu" role="group" aria-label="' + esc(group[0]) + ' destinations">' +
         group[1].map(function (item) {
-          return '<a href="' + item[1] + '"' + (item[1] === file ? ' aria-current="page"' : '') + '>' + esc(item[0]) + '</a>';
+          return '<a href="' + esc(item[1]) + '"' + extAttrs(item[1]) + (item[1] === file ? ' aria-current="page"' : '') + '>' + esc(item[0]) + extNote(item[1]) + '</a>';
         }).join('') + '</div></details>';
     }).join('');
   }
@@ -560,7 +569,7 @@
     input.addEventListener('keydown', function (event) {
       if (event.key !== 'Enter') return;
       var first = dialog.querySelector('a.fs-pal-row:not([hidden])');
-      if (first) { event.preventDefault(); location.href = first.href; }
+      if (first) { event.preventDefault(); first.click(); }
     });
     return dialog;
   }
@@ -571,9 +580,9 @@
     nav.innerHTML = DESTINATIONS.map(function (g) {
       var rows = g[1].map(function (item) {
         var hit = (!v || (item[0] + ' ' + g[0]).toLowerCase().indexOf(v) >= 0) && (!group || group === g[0]);
-        return '<a class="fs-pal-row" href="' + item[1] + '"' + (item[1] === file ? ' aria-current="page"' : '') + (hit ? '' : ' hidden') + '>' +
+        return '<a class="fs-pal-row" href="' + esc(item[1]) + '"' + extAttrs(item[1]) + (item[1] === file ? ' aria-current="page"' : '') + (hit ? '' : ' hidden') + '>' +
           '<span class="fs-tag">' + esc(g[0]) + '</span><span class="fs-pal-name">' + esc(item[0]) + '</span>' +
-          (item[1] === file ? '<span class="fs-pal-meta">You are here</span>' : '') + '</a>';
+          (item[1] === file ? '<span class="fs-pal-meta">You are here</span>' : isExternal(item[1]) ? '<span class="fs-pal-meta">Opens in a new tab</span>' : '') + '</a>';
       }).join('');
       return '<div class="fs-pal-group" data-group="' + esc(g[0]) + '">' + rows + '</div>';
     }).join('');
