@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Football Analytics</title>
+<title>Match analysis · FutScout</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -448,7 +448,8 @@ body{display:flex;flex-direction:column;overflow:hidden}
         </div>
       </details>
     </aside>
-    <div class="content fs-canvas" id="matchCanvas">
+    <div class="content fs-canvas" id="matchCanvas" role="main">
+      <h1 class="fs-sr" id="matchPageH1">Match analysis</h1>
       <section class="match-head" id="matchHead" aria-label="Match">
         <div class="match-essentials fs-identity" id="matchEssentials" aria-live="polite"></div>
         <div class="match-head-bar">
@@ -483,9 +484,9 @@ body{display:flex;flex-direction:column;overflow:hidden}
       </details>
     </div>
   </div>
-  <div class="season-tab" id="tabSeason">
+  <div class="season-tab" id="tabSeason" role="main">
     <div class="season-wrap" id="seasonWrap">
-      <div class="season-hdr"><div class="season-title" id="seasonTitle">Season Stats</div><div class="scomp-group" id="seasonComps"></div><div class="season-exports"><button class="fs-btn k season-exp-btn" id="btnExpTable">Export Table (CSV)</button><button class="fs-btn k season-exp-btn" id="btnExpSummary">Export Summary (PDF)</button></div></div>
+      <div class="season-hdr"><h1 class="season-title" id="seasonTitle">Season Stats</h1><div class="scomp-group" id="seasonComps"></div><div class="season-exports"><button class="fs-btn k season-exp-btn" id="btnExpTable">Export Table (CSV)</button><button class="fs-btn k season-exp-btn" id="btnExpSummary">Export Summary (PDF)</button></div></div>
       <div class="tot-grid" id="totGrid"></div>
       <div class="trend-section">
         <div class="trend-hdr"><label class="trend-label" for="trendSel">Trend View</label><select class="trend-sel" id="trendSel"><option value="">Select stat to chart</option></select></div>
@@ -503,7 +504,8 @@ body{display:flex;flex-direction:column;overflow:hidden}
     </div>
     <div class="ps-main" id="psMain"><div class="empty">Select a player to view their season profile</div></div>
   </div>
-  <div class="mom-tab" id="tabMomentum">
+  <div class="mom-tab" id="tabMomentum" role="main">
+    <h1 class="fs-sr">Momentum</h1>
     <div class="mom-wrap" id="momWrap"><div class="empty">Select a match in the Match Analysis tab to view momentum</div></div>
   </div>
 </div>
@@ -577,11 +579,41 @@ function hexToRgba(c,a){
 let EV2MATCH={},MATCH2EV={},EV2DISP={};
 /* Competition drives the team list: pick leagues, and only those clubs appear. */
 let LEAGUE_OF={},LEAGUES=[],SELCOMPS=new Set();
+/* What a reader sees for a competition code. The league directory's own name
+   first, then the cups it does not list, then the feed code without its
+   three-letter country prefix. Never the raw code ("USA-MLS"). */
+const COMP_NAMES={'INT-Champions League':'Champions League','ENG-FA Cup':'FA Cup','ENG-League Cup':'League Cup'};
+function compLabel(code){if(!code)return '';const l=LEAGUES.find(c=>c.v===code);return (l&&l.l&&l.l!==code?l.l:null)||COMP_NAMES[code]||String(code).replace(/^[A-Z]{3}-/,'');}
 function matchName(ev){return EV2MATCH[ev]||ev}
 function evName(mn){return MATCH2EV[mn]||mn}
 function dispName(ev){return EV2DISP[ev]||EV2DISP[evName(ev)]||ev}
+/* The directory reads each fall back quietly so one missing lookup does not
+   take the page down, but a page with no leagues or no match list used to look
+   like a page waiting for a click: empty selects, "Select a match", no error.
+   DIR_FAIL keeps the first failure so the list loader can say what happened. */
+let DIR_FAIL=null;
+function showListFailure(e){
+  S.matches=[];
+  const sel=document.getElementById('matchSel');sel.innerHTML='<option value="">Match list not loaded</option>';
+  document.getElementById('matchInfo').textContent='Match list not loaded';document.getElementById('matchCount').textContent='';
+  const area=document.getElementById('pitchArea');
+  area.innerHTML='<div class="fs-banner fs-banner-warn" role="alert"><span class="fs-banner-label">Request failed</span><span class="fs-banner-text">The match list could not be loaded'+(e&&e.message?' (error '+esc(String(e.message))+')':'')+'. No match is selected and nothing on this page is stale or partial. The navigation, search and theme still work.</span><button type="button" class="fs-btn" id="listRetry">Retry</button></div>';
+  document.getElementById('listRetry').onclick=retryDirectory;
+}
+async function loadMatchList(andLink){
+  try{
+    if(DIR_FAIL)throw DIR_FAIL;
+    await loadMatches();
+    if(andLink)await openDeepLink();
+  }catch(e){console.warn('match list failed',e);showListFailure(e);}
+}
+async function retryDirectory(){
+  document.getElementById('pitchArea').innerHTML='<div class="loading" role="status"><div class="spinner"></div> Loading the match list…</div>';
+  await loadTeams();applyTheme();initTeamSwitcher();initCompFilters();syncShellScope(false);
+  await loadMatchList(true);
+}
 async function loadTeams(){
-  let names=[];
+  let names=[];DIR_FAIL=null;
   try{
     const map=await sbAll('team_names',{select:'event_name,match_name,display_name'});
     map.forEach(m=>{EV2MATCH[m.event_name]=m.match_name;MATCH2EV[m.match_name]=m.event_name;
@@ -596,12 +628,15 @@ async function loadTeams(){
     LEAGUES=(ls||[]).filter(l=>l.matches>0)
       .sort((a,b)=>b.matches-a.matches)
       .map(l=>({v:l.league,l:l.display_name,n:l.matches}));
-  }catch(e){console.warn('league summary unavailable',e)}
-  if(!SELCOMPS.size&&LEAGUES.length)SELCOMPS=new Set([LEAGUES[0].v]);
+  }catch(e){console.warn('league summary unavailable',e);DIR_FAIL=DIR_FAIL||e}
+  if(!SELCOMPS.size&&LEAGUES.length){
+    let stored='ALL';try{stored=localStorage.getItem('leagueScope')||'ALL'}catch(_){}
+    SELCOMPS=new Set(LEAGUES.some(c=>c.v===stored)?[stored]:LEAGUES.map(c=>c.v));
+  }
   try{
     const rows=await sbAll('mv_team_season',{select:'team',order:'team.asc'});
     names=rows.map(r=>r.team);
-  }catch(e){ names=['Los Angeles FC']; }
+  }catch(e){ names=['Los Angeles FC'];DIR_FAIL=DIR_FAIL||e; }
   if(!names.length)names=['Los Angeles FC'];
   TEAMS={};
   TEAMS['__ALL__']={name:'__ALL__',display:'\u00B7 All teams \u00B7',color:'#8b95b5',
@@ -670,7 +705,7 @@ const PM=20; // pitch margin - MUST match drawPitch
 function setupHiDpiCanvas(can,logicalW,logicalH){const dpr=window.devicePixelRatio||1;can.width=Math.round(logicalW*dpr);can.height=Math.round(logicalH*dpr);Object.defineProperty(can,'width',{get:()=>logicalW,set:()=>{},configurable:true});Object.defineProperty(can,'height',{get:()=>logicalH,set:()=>{},configurable:true});const ctx=can.getContext('2d');ctx.scale(dpr,dpr);return ctx;}
 /* Dynamic panel title: player scope wins for individual views; team-level
    concepts keep the team subject. The same subject is used by exports. */
-function buildPanelTitle(viz,teamOverride){const vizLabel=VIZ_LABELS[viz]||viz;const tn=T().name;const team=teamOverride||S.viewTeam||tn;const subject=(S.selPlayer&&!TEAM_VIZ.has(viz))?S.selPlayer:team;if(!S.selMatch)return subject+' '+vizLabel;const m=S.matches.find(mm=>mm.game_id==S.selMatch);if(!m)return subject+' '+vizLabel;const isTeamHome=evName(m.home_team)===team;const oppName=isTeamHome?m.away_team:m.home_team;const ha=isTeamHome?'H':'A';return subject+' '+vizLabel+' \u00B7 vs '+oppName+' \u00B7 '+ha;}
+function buildPanelTitle(viz,teamOverride){const vizLabel=VIZ_LABELS[viz]||viz;const tn=T().name;const team=teamOverride||S.viewTeam||tn;const subject=(S.selPlayer&&!TEAM_VIZ.has(viz))?S.selPlayer:dispName(team);if(!S.selMatch)return subject+' '+vizLabel;const m=S.matches.find(mm=>mm.game_id==S.selMatch);if(!m)return subject+' '+vizLabel;const isTeamHome=evName(m.home_team)===team;const oppName=dispName(evName(isTeamHome?m.away_team:m.home_team));return subject+' '+vizLabel+' \u00B7 vs '+oppName+' \u00B7 '+(isTeamHome?'home':'away');}
 
 let S={team:'__ALL__',matches:[],events:[],carries:[],carriesAvailable:false,sequences:[],starters:new Set(),playerPos:{},selMatch:null,selPlayer:null,cmpPlayer:null,activeVizs:['progressive'],plotSlots:2,shapeMode:'shift',periods:new Set(),outcomes:new Set(),timeFilter:null,showJdP:false,seasonData:[],seasonComps:new Set(),seasonSort:{col:null,dir:1},seasonTrend:null,seasonCols:new Set(['final_third_passes','zone14_passes','progressive_passes','passes_into_box','defensive_actions','defensive_actions_won','shots','shots_on_target','fwd_passes','lat_passes','bwd_passes']),psPlayer:null,psAllEvents:[],psAllMatches:[],psVizs:new Set(['passes']),psMatchFilter:null,psMode:'pg',psPlayersLoaded:false,viewTeam:null,oppTeam:null,compareMode:false,posGroups:new Set(),psMatchSort:{col:'date',dir:-1},_sqStatsCache:null,_pmCache:null,canvasEvents:new Map()};
 function T(){return TEAMS[S.team]||TEAMS.LAFC}
@@ -758,6 +793,7 @@ function renderScopeLine(){
 }
 function renderMatchEssentials(match,homeName,awayName){
   const host=document.getElementById('matchEssentials'),head=document.getElementById('matchHead');
+  document.getElementById('matchPageH1').hidden=!!match;
   if(!match){head.classList.remove('ready');host.replaceChildren();renderScopeLine();renderExactEvidence();return;}
   const summary=name=>{
     const events=S.events.filter(e=>e.team===name);
@@ -771,7 +807,7 @@ function renderMatchEssentials(match,homeName,awayName){
   const result=document.createElement('h1');result.className='fs-identity-name match-score essentials-result';
   result.textContent=match.home_team+' '+match.home_score+'–'+match.away_score+' '+match.away_team;
   const meta=document.createElement('p');meta.className='fs-identity-meta';
-  meta.textContent=matchDate(match).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})+' · '+match.competition+' · Full-match event snapshot';
+  meta.textContent=matchDate(match).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})+' · '+compLabel(match.competition)+' · Full-match event snapshot';
   const snap=document.createElement('p');snap.className='fs-identity-meta';snap.id='matchSnapshot';
   const paintSnap=()=>{snap.textContent='Data snapshot: '+snapshotWords()+' · home listed first';};
   paintSnap();[1500,5000].forEach(delay=>setTimeout(()=>{if(snap.isConnected)paintSnap();},delay));
@@ -1744,8 +1780,8 @@ function renderTeamViewToggle(){
   const pair=(S.matchTeams&&S.matchTeams.length===2)?S.matchTeams:[T().name,S.oppTeam];const tn=pair[0],opp=pair[1],vt=VT();
   const aOn=!S.compareMode&&vt===tn,bOn=!S.compareMode&&vt===opp;
   el.innerHTML='<span class="fs-label vt-label">View</span><div class="fs-seg vt-pill" role="group" aria-label="Team view">'
-    +'<button type="button" class="vt-pill-btn'+(aOn?' on':'')+'" aria-pressed="'+aOn+'" data-team="'+esc(tn)+'" title="Home team">'+esc(tn)+'</button>'
-    +'<button type="button" class="vt-pill-btn'+(bOn?' on opp':'')+'" aria-pressed="'+bOn+'" data-team="'+esc(opp)+'" title="Away team">'+esc(opp)+'</button>'
+    +'<button type="button" class="vt-pill-btn'+(aOn?' on':'')+'" aria-pressed="'+aOn+'" data-team="'+esc(tn)+'" title="Home team">'+esc(dispName(tn))+'</button>'
+    +'<button type="button" class="vt-pill-btn'+(bOn?' on opp':'')+'" aria-pressed="'+bOn+'" data-team="'+esc(opp)+'" title="Away team">'+esc(dispName(opp))+'</button>'
     +'<button type="button" class="vt-cmp-btn'+(S.compareMode?' on':'')+'" aria-pressed="'+!!S.compareMode+'" id="vtCmpBtn" title="Both teams side by side in every slot">Compare</button></div>'
     +(S.compareMode?'<span class="compare-note"><span class="compare-indicator">Head to head</span> · synchronised filters · identical pitch scale · separate totals</span>':'');
   el.querySelectorAll('.vt-pill-btn').forEach(btn=>{btn.onclick=()=>{const newT=btn.dataset.team;const area=document.getElementById('pitchArea');area.classList.add('swap-fade');setTimeout(()=>{S.viewTeam=newT;S.compareMode=false;S.selPlayer=null;S.cmpPlayer=null;renderTeamViewToggle();renderPlayerList();updateStats();renderAll();area.classList.remove('swap-fade');},200);};});
@@ -2280,7 +2316,7 @@ function computeVizStats(viz){
   return[['Passes',passes.length],['Accuracy',acc+'%'],['Progressive',progAll.length],['Shots',shots.length]];
 }
 function getTeamInitials(){const d=T().display||'';const caps=d.match(/[A-Z]/g);if(caps&&caps.length>=2)return caps.join('').slice(0,4);return (T().name||'FC').substring(0,3).toUpperCase();}
-function getCompetitionLabel(){const m=S.matches.find(mm=>mm.game_id==S.selMatch);if(!m)return 'Match';const compMap={'ENG-Premier League':'Premier League','INT-Champions League':'Champions League','ENG-FA Cup':'FA Cup','ENG-League Cup':'League Cup','USA-MLS':'MLS'};const season=String(m.season||'');const seasonLabel=/^\d{4}$/.test(season)&&!season.startsWith('20')?'20'+season.slice(0,2)+'\u2013'+season.slice(2):season;return [seasonLabel,compMap[m.competition]||m.competition].filter(Boolean).join(' \u00B7 ');}
+function getCompetitionLabel(){const m=S.matches.find(mm=>mm.game_id==S.selMatch);if(!m)return 'Match';const season=String(m.season||'');const seasonLabel=/^\d{4}$/.test(season)&&!season.startsWith('20')?'20'+season.slice(0,2)+'\u2013'+season.slice(2):season;return [seasonLabel,compLabel(m.competition)].filter(Boolean).join(' \u00B7 ');}
 function buildExportFilename(viewLabel,ext,pitchCanvas){const team=pitchCanvas?.dataset?.team||T().name,subject=pitchCanvas?.dataset?.subject||S.selPlayer,parts=[safeName(team),safeName(viewLabel)];if(subject)parts.push(safeName(subject));if(S.timeFilter)parts.push(S.timeFilter.s+'-'+S.timeFilter.e+'min');parts.push(fileDate());return parts.join('_')+'.'+ext;}
 
 /* ===================== UNIFIED PROFESSIONAL EXPORT SYSTEM =====================
@@ -2317,8 +2353,7 @@ function buildExportConfig(pitchCanvas,viewLabel,opts){
     matchDesc=m.home_team+' '+m.home_score+'\u2013'+m.away_score+' '+m.away_team+' \u00B7 '+d;
     const isHome=evName(m.home_team)===canvasTeam;
     opponent=isHome?m.away_team:m.home_team;ha=isHome?'H':'A';
-    const compMap={'ENG-Premier League':'Premier League','INT-Champions League':'Champions League','ENG-FA Cup':'FA Cup','ENG-League Cup':'League Cup','USA-MLS':'MLS'};
-    competition=compMap[m.competition]||m.competition||'';
+    competition=compLabel(m.competition);
   }
   return {
     playerName:opts.playerName!==undefined?opts.playerName:(TEAM_VIZ.has(_vizFromLabel(viewLabel,pitchCanvas))?null:canvasSubject||S.selPlayer||null),
@@ -3097,8 +3132,7 @@ function _buildSeasonCellConfig(gameId,vizType,rowData){
     matchDesc=m.home_team+' '+m.home_score+'\u2013'+m.away_score+' '+m.away_team+' \u00B7 '+d;
     const isHome=m.home_team===t.name;
     opponent=isHome?m.away_team:m.home_team;ha=isHome?'H':'A';
-    const compMap={'ENG-Premier League':'Premier League','INT-Champions League':'Champions League','ENG-FA Cup':'FA Cup','ENG-League Cup':'League Cup','USA-MLS':'MLS'};
-    competition=compMap[m.competition]||m.competition||'';
+    competition=compLabel(m.competition);
   }
   if(rowData){
     if(!opponent&&rowData.opponent)opponent=rowData.opponent;
@@ -3150,7 +3184,7 @@ function initTeamSwitcher(){
   const names=Object.keys(TEAMS)
     .filter(k=>k==='__ALL__'||inComps(k))
     .sort((a,b)=>(TEAMS[a].display||a).localeCompare(TEAMS[b].display||b));
-  el.innerHTML='<select id="teamPick" class="team-pick">'+names.map(k=>
+  el.innerHTML='<select id="teamPick" class="team-pick" aria-labelledby="teamSwLabel">'+names.map(k=>
     '<option value="'+k.replace(/"/g,'&quot;')+'"'+(S.team===k?' selected':'')+'>'+TEAMS[k].display+'</option>').join('')+'</select>';
   document.getElementById('teamPick').onchange=(e)=>{
     S.team=e.target.value;
@@ -3166,7 +3200,7 @@ function initTeamSwitcher(){
     const psm=document.getElementById('psMain');if(psm)psm.innerHTML='<div class="empty" style="padding-top:80px">Select a player</div>';
     document.getElementById('timeline').classList.add('hidden');
     document.getElementById('matchInfo').textContent='Select a match';
-    resetStats();loadMatches();loadSeasonStats();
+    resetStats();loadMatchList(false);loadSeasonStats();
   };
 }
 function inComps(team){
@@ -3176,6 +3210,46 @@ function inComps(team){
   if(!SELCOMPS.size)return true;
   const league=LEAGUE_OF[team];
   return !!league&&SELCOMPS.has(league);
+}
+/* The top-bar scope and the Competition checkboxes are the same filter. The
+   top bar used to sit greyed on "All leagues" while the sidebar held one league
+   ticked, so the page made two claims about its own scope. The page now opens
+   on the scope chosen elsewhere, the top bar shows what the checkboxes hold
+   (a single league, all of them, or "N leagues" for a hand-picked set), and a
+   change in either one moves the other. Only a choice the shared scope can
+   express (one league, or all) is carried to other pages. */
+function scopeFromComps(){
+  if(LEAGUES.length>1&&SELCOMPS.size===LEAGUES.length)return 'ALL';
+  if(SELCOMPS.size===1)return [...SELCOMPS][0];
+  return '__SOME__';
+}
+function syncShellScope(store){
+  const v=scopeFromComps();
+  if(store&&v!=='__SOME__'){try{localStorage.setItem('leagueScope',v)}catch(_){}}
+  if(!window.FutScout||!FutScout.registerScope||!LEAGUES.length)return;
+  const options=(LEAGUES.length>1?[{value:'ALL',label:'All leagues'}]:[]).concat(LEAGUES.map(c=>({value:c.v,label:compLabel(c.v)})));
+  if(v==='__SOME__')options.push({value:'__SOME__',label:SELCOMPS.size+' leagues'});
+  FutScout.registerScope({value:v,options,title:'League scope for the match list. Same filter as the Competition checkboxes in the sidebar; a single league or All leagues carries to the other pages.',
+    onChange:value=>{
+      if(value==='__SOME__')return;
+      SELCOMPS=new Set(value==='ALL'?LEAGUES.map(c=>c.v):[value]);
+      initCompFilters();applyCompChange(true);
+    }});
+}
+function applyCompChange(store){
+  syncShellScope(store);
+  initTeamSwitcher();
+  if(!inComps(S.team)){
+    const pick=document.getElementById('teamPick');
+    if(pick){
+      // A cross-league filter should never silently pick a club. Keep the
+      // explicitly scoped all-team fixture list until the reader chooses one.
+      pick.value='__ALL__';
+      pick.dispatchEvent(new Event('change'));
+      return;
+    }
+  }
+  renderMatchSelectFiltered();
 }
 function initCompFilters(){
   const el=document.getElementById('compGroup');
@@ -3189,18 +3263,7 @@ function initCompFilters(){
       document.querySelectorAll('.comp-cb:checked').forEach(x=>SELCOMPS.add(x.value));
       // never leave every competition off: fall back to the one just unchecked
       if(!SELCOMPS.size){cb.checked=true;SELCOMPS.add(cb.value);}
-      initTeamSwitcher();
-      if(!inComps(S.team)){
-        const pick=document.getElementById('teamPick');
-        if(pick){
-          // A cross-league filter should never silently pick a club. Keep the
-          // explicitly scoped all-team fixture list until the reader chooses one.
-          pick.value='__ALL__';
-          pick.dispatchEvent(new Event('change'));
-          return;
-        }
-      }
-      renderMatchSelectFiltered();
+      applyCompChange(true);
     };
   });
 }
@@ -3283,7 +3346,7 @@ function lastName(name){if(!name)return '';const last=name.split(' ').pop(),name
 function esc(s){return s?s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'):'';}
 
 /* INIT */
-async function init(){initThemeToggle();await loadTeams();applyTheme();initTeamSwitcher();initCompFilters();initVizButtons();initFilters();initTabs();document.getElementById('matchSel').onchange=e=>{if(e.target.value)loadMatch(e.target.value);};document.getElementById('btnExpAll').onclick=()=>downloadAllPDF();const btET=document.getElementById('btnExpTable');if(btET)btET.onclick=exportSeasonTableCSV;const btES=document.getElementById('btnExpSummary');if(btES)btES.onclick=exportSeasonSummaryPDF;const bGen=document.getElementById('btnGenReport');if(REPORT_ENABLED){bGen.onclick=generateMatchReport;}else if(bGen){bGen.remove();}document.getElementById('reportClose').onclick=()=>document.getElementById('reportOverlay').classList.remove('show');document.getElementById('cellClose').onclick=()=>document.getElementById('cellOverlay').classList.remove('show');document.getElementById('cellOverlay').onclick=e=>{if(e.target.id==='cellOverlay')document.getElementById('cellOverlay').classList.remove('show');};document.getElementById('reportRegen').onclick=generateMatchReport;document.getElementById('reportExport').onclick=exportReportPDF;document.getElementById('cmpClose').onclick=()=>{document.getElementById('cmpOverlay').classList.remove('show');S.cmpPlayer=null;renderPlayerList();};document.getElementById('cmpOverlay').onclick=e=>{if(e.target===document.getElementById('cmpOverlay')){document.getElementById('cmpOverlay').classList.remove('show');S.cmpPlayer=null;renderPlayerList();}};document.getElementById('psSearch').oninput=e=>{if(S.psPlayersLoaded)renderPsPlayerList(e.target.value);};window.addEventListener('resize',()=>{if(S.selMatch)renderAll();});document.addEventListener('click',e=>{if(!e.target.closest('.dl-wrap')&&!e.target.closest('.dl-menu'))closeAllDlMenus();});await loadMatches();await openDeepLink();}
+async function init(){initThemeToggle();await loadTeams();applyTheme();initTeamSwitcher();initCompFilters();syncShellScope(false);initVizButtons();initFilters();initTabs();document.getElementById('matchSel').onchange=e=>{if(e.target.value)loadMatch(e.target.value);};document.getElementById('btnExpAll').onclick=()=>downloadAllPDF();const btET=document.getElementById('btnExpTable');if(btET)btET.onclick=exportSeasonTableCSV;const btES=document.getElementById('btnExpSummary');if(btES)btES.onclick=exportSeasonSummaryPDF;const bGen=document.getElementById('btnGenReport');if(REPORT_ENABLED){bGen.onclick=generateMatchReport;}else if(bGen){bGen.remove();}document.getElementById('reportClose').onclick=()=>document.getElementById('reportOverlay').classList.remove('show');document.getElementById('cellClose').onclick=()=>document.getElementById('cellOverlay').classList.remove('show');document.getElementById('cellOverlay').onclick=e=>{if(e.target.id==='cellOverlay')document.getElementById('cellOverlay').classList.remove('show');};document.getElementById('reportRegen').onclick=generateMatchReport;document.getElementById('reportExport').onclick=exportReportPDF;document.getElementById('cmpClose').onclick=()=>{document.getElementById('cmpOverlay').classList.remove('show');S.cmpPlayer=null;renderPlayerList();};document.getElementById('cmpOverlay').onclick=e=>{if(e.target===document.getElementById('cmpOverlay')){document.getElementById('cmpOverlay').classList.remove('show');S.cmpPlayer=null;renderPlayerList();}};document.getElementById('psSearch').oninput=e=>{if(S.psPlayersLoaded)renderPsPlayerList(e.target.value);};window.addEventListener('resize',()=>{if(S.selMatch)renderAll();});document.addEventListener('click',e=>{if(!e.target.closest('.dl-wrap')&&!e.target.closest('.dl-menu'))closeAllDlMenus();});await loadMatchList(true);}
 
 /* A game link owns its competition context. A previously selected league (or
    the default MLS checkbox) must not leave the linked match outside the list. */
@@ -3303,7 +3366,7 @@ async function openDeepLink(){
     // Cups and cross-competition links may not map to a domestic league club.
     // In that case the all-team list is the honest context for the match.
     S.team=TEAMS[hev]&&LEAGUE_OF[hev]===m.competition?hev:'__ALL__';
-    applyTheme();initTeamSwitcher();initCompFilters();
+    applyTheme();initTeamSwitcher();initCompFilters();syncShellScope(false);
     await loadMatches();if(request!==deepLinkRevision)return;
     if(!S.matches.some(x=>String(x.game_id)===String(gid))){
       S.team='__ALL__';
