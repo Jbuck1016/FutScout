@@ -158,6 +158,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:400 13px/1.45 var(--bod
 
   <main class="doc">
   <h1>Methodology</h1>
+  <div class="fs-banner fs-banner-warn" id="liveFail" role="alert" hidden><span class="fs-banner-label">Request failed</span><span class="fs-banner-text" id="liveFailText"></span><button type="button" class="fs-btn" id="liveRetry">Retry</button></div>
   <p>Definitions describe specific data contracts, not a guarantee that every deployed view shares the same filters. See <a href="evidence-contracts.html#eligibility">eligibility by source</a>. Historical examples and diagnostics must not be read as current coverage.</p>
 
   <!-- ================= TIERS ================= -->
@@ -540,6 +541,18 @@ similarity % = 100 - distance</code></pre>
     markUnavailable(SUMMARY_IDS);
     set('mAsOf','as of unavailable',true);
   }
+  /* The live figures in the text come from four reads. A failed read used to
+     leave "unavailable" in the sentence with no way to ask again short of a
+     page reload. Failures are now counted, named once at the top, and Retry
+     re-runs all four. */
+  var failed=[];
+  function liveFailed(what){
+    if(failed.indexOf(what)<0)failed.push(what);
+    document.getElementById('liveFailText').textContent='Live figures not loaded: '+failed.join(', ')+'. The affected numbers read "unavailable" in the text below; the definitions and method are unaffected.';
+    document.getElementById('liveFail').hidden=false;
+  }
+  function loadLive(){
+  failed=[];document.getElementById('liveFail').hidden=true;
   fetch(SB+'/rest/v1/mv_site_summary?select=*',{headers:HD})
     .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
     .then(function(rows){
@@ -555,7 +568,7 @@ similarity % = 100 - distance</code></pre>
       set('mSubs', n(d.players_named_never_involved)+' players are in the summary’s named-without-event population; this count alone does not identify fabricated minutes.');
       set('mAsOf','as of '+d.as_of_match_date);
     })
-    .catch(summaryUnavailable);
+    .catch(function(){ summaryUnavailable(); liveFailed('site summary'); });
 
   fetch(SB+'/rest/v1/mv_invariant_status?select=name,severity,violations',{headers:HD})
     .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
@@ -578,7 +591,7 @@ similarity % = 100 - distance</code></pre>
       verdict('mPoss','possession_sums','all matches sum to 100','match','matches');
       verdict('mOrphan','events_have_matches','0 orphans','event','events');
     })
-    .catch(function(){ markUnavailable(INVARIANT_IDS); });
+    .catch(function(){ markUnavailable(INVARIANT_IDS); liveFailed('check results'); });
 
   fetch(SB+'/rest/v1/v_xg_model_support?select=*',{headers:HD})
     .then(function(r){ if(!r.ok) throw new Error(r.status); return r.json(); })
@@ -592,13 +605,20 @@ similarity % = 100 - distance</code></pre>
       set('msSparse', d.sparse_bins+' of '+d.lookup_bins+' hold fewer than '+
           d.sparse_threshold+' shots ('+(+d.sparse_shot_share_pct).toFixed(2)+'% of shots)');
     })
-    .catch(function(){ markUnavailable(SUPPORT_IDS); });
+    .catch(function(){ markUnavailable(SUPPORT_IDS); liveFailed('shot-model support'); });
 
   fetch(SB+'/rest/v1/v_xg_temporal_holdout?select=validation_shots,validation_from,validation_through,brier_score,log_loss',{headers:HD})
     .then(function(r){if(!r.ok)throw new Error(r.status);return r.json();})
     .then(function(rows){var d=rows&&rows[0];if(!d)throw new Error('empty');
       set('msStatus','out-of-time: '+Number(d.validation_shots).toLocaleString()+' shots · '+d.validation_from+' to '+d.validation_through+' · Brier '+Number(d.brier_score).toFixed(5));
-    }).catch(function(){set('msStatus','temporal holdout unavailable',true);});
+    }).catch(function(){set('msStatus','temporal holdout unavailable',true); liveFailed('out-of-time validation'); });
+  }
+  document.getElementById('liveRetry').addEventListener('click',function(){
+    SUMMARY_IDS.concat(INVARIANT_IDS,SUPPORT_IDS,['msStatus']).forEach(function(i){set(i,'loading…')});
+    set('mAsOf','as of …');
+    loadLive();
+  });
+  loadLive();
 })();
 </script>
 <script>
