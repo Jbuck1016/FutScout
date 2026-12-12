@@ -80,7 +80,12 @@ const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,
 function hex(b){return Array.from(b,x=>x.toString(16).padStart(2,'0')).join('')}
 async function initKey(){KEY=localStorage.getItem('writingLabKey')||'';if(KEY.length<64){KEY=hex(crypto.getRandomValues(new Uint8Array(32)));localStorage.setItem('writingLabKey',KEY)}}
 async function keyHash(){return hex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(KEY))))}
-async function api(path,opt={}){const h={'apikey':AK,'Authorization':'Bearer '+AK,'x-writing-key':KEY,'Content-Type':'application/json',...(opt.headers||{})};const r=await fetch(SB+'/rest/v1/'+path,{...opt,headers:h});if(!r.ok)throw new Error((await r.text())||('Request failed '+r.status));return r.status===204?null:r.json()}
+/* A failed request is reported in words. The response body used to be printed
+   as it arrived, so a database error put raw JSON on the page. PostgREST sends
+   {message, details, hint, code}; the message is what a person can read. */
+async function apiError(r){let msg='';try{const t=await r.text();try{const j=JSON.parse(t);msg=(j&&(j.message||j.error_description||j.error||j.hint))||''}catch(_){msg=/^\s*[<{\[]/.test(t)?'':t.trim().slice(0,160)}}catch(_){}
+  const e=new Error((msg?String(msg).replace(/\s+/g,' ').slice(0,200):'The server gave no reason')+' (HTTP '+r.status+')');e.status=r.status;return e}
+async function api(path,opt={}){const h={'apikey':AK,'Authorization':'Bearer '+AK,'x-writing-key':KEY,'Content-Type':'application/json',...(opt.headers||{})};const r=await fetch(SB+'/rest/v1/'+path,{...opt,headers:h});if(!r.ok)throw await apiError(r);return r.status===204?null:r.json()}
 function title(r){return r.home_team&&r.away_team?r.home_team+' '+(r.home_score??'')+'–'+(r.away_score??'')+' '+r.away_team:'Match '+(r.game_id||'pending')}
 function scope(r){return CANONICAL.has(r.competition)?'canonical + rebuild':'isolated competition'}
 let rowsCache=[],loadGeneration=0,submitPending=false;const retries=new Set();

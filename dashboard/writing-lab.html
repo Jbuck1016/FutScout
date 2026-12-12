@@ -205,7 +205,12 @@ const $=id=>document.getElementById(id);const esc=s=>String(s??'').replace(/[&<>
 function bytesHex(bytes){return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')}
 async function initKey(){try{KEY=localStorage.getItem('writingLabKey')||''}catch(e){}if(KEY.length<64){KEY=bytesHex(crypto.getRandomValues(new Uint8Array(32)));try{localStorage.setItem('writingLabKey',KEY)}catch(e){}}}
 async function keyHash(){return bytesHex(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(KEY))))}
-async function api(path,opt={}){const h={'apikey':AK,'Authorization':'Bearer '+AK,'x-writing-key':KEY,'Content-Type':'application/json',...(opt.headers||{})};const r=await fetch(SB+'/rest/v1/'+path,{...opt,headers:h});if(!r.ok)throw new Error((await r.text())||('Request failed '+r.status));if(r.status===204)return null;return r.json()}
+/* A failed request is reported in words. The response body used to be printed
+   as it arrived, so a database error put raw JSON on the page. PostgREST sends
+   {message, details, hint, code}; the message is what a person can read. */
+async function apiError(r){let msg='';try{const t=await r.text();try{const j=JSON.parse(t);msg=(j&&(j.message||j.error_description||j.error||j.hint))||''}catch(_){msg=/^\s*[<{\[]/.test(t)?'':t.trim().slice(0,160)}}catch(_){}
+  const e=new Error((msg?String(msg).replace(/\s+/g,' ').slice(0,200):'The server gave no reason')+' (HTTP '+r.status+')');e.status=r.status;return e}
+async function api(path,opt={}){const h={'apikey':AK,'Authorization':'Bearer '+AK,'x-writing-key':KEY,'Content-Type':'application/json',...(opt.headers||{})};const r=await fetch(SB+'/rest/v1/'+path,{...opt,headers:h});if(!r.ok)throw await apiError(r);if(r.status===204)return null;return r.json()}
 async function sbAll(table,params){let out=[],off=0;while(true){const q=new URLSearchParams(params);const rows=await api(table+'?'+q+'&offset='+off+'&limit=1000');out=out.concat(rows);if(rows.length<1000)return out;off+=1000}}
 const DRAFT_FIELDS=['workflow_status','editorial_brief','article_draft','workspace_notes','evidence_notes','selected_evidence','article_url','published_at'];
 const drafts=new Map(),evidenceStates=new Map(),briefStates=new Map(),saving=new Map(),saveTimers=new Map(),commands=new Set();let projectRequest=0,activeRequest=0;
