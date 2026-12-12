@@ -143,6 +143,7 @@ section.sq-c-tray{margin-top:0;padding:var(--s4);background:var(--panel);border:
 <body><script>window.FutScout&&FutScout.mount()</script>
 <div class="fs-slots" hidden><span id="hdrSub" data-fs-slot="pop">loading&hellip;</span><div class="tabs" id="tabs" data-fs-slot="tabs"></div></div><script>window.FutScout&&FutScout.adopt()</script>
 <main class="sq-page" data-fs-app>
+<h1 class="fs-sr">Sequence explorer</h1>
 <details class="fs-details" id="explain">
   <summary>What a sequence is, and how to read these</summary>
   <div class="fs-details-body sq-explain">
@@ -398,7 +399,7 @@ async function init(){
     restoreSequenceState();
   }catch(e){
     document.getElementById('hdrSub').textContent='';
-    document.getElementById('main').innerHTML=banner('Failed to load: '+e.message+'. Nothing on the page changed.','<button type="button" class="fs-btn" onclick="location.reload()">Reload</button>');
+    document.getElementById('main').innerHTML=banner('Failed to load: '+e.message+'. Nothing on the page changed.','<button type="button" class="fs-btn" onclick="location.reload()">Retry</button>');
   }
 }
 
