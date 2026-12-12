@@ -167,6 +167,14 @@ if(archiveOnly){
   document.getElementById('statusDetail').textContent='This slate was frozen on '+new Date(D.as_of).toLocaleDateString()+'. Its fixtures have passed. Probabilities and table projections below are the original pre-match snapshot, not current forecasts or standings.';
 }
 if(!D.review_ready){document.getElementById('statusLabel').classList.add('warn');document.getElementById('statusLabel').textContent='BLOCKED · STALE INPUT';document.getElementById('statusDetail').textContent='Do not use these forecasts: '+D.review_blockers.join(' · ');}
+/* One date, one claim. The top bar used to show the analytics rebuild time
+   beside this page's own "Updated/Frozen" stamp, two dates for two different
+   things. It now carries the forecast bundle's date, and when no fixture in
+   the bundle is still to come the stale line says that in the page's words. */
+if(window.FutScout&&D.as_of)FutScout.setFreshness({as_of:D.as_of,is_stale:!futurePredictions.length||!D.review_ready},true,{noun:'Forecasts',
+  title:'When this forecast bundle was saved. The analytics rebuild time shown on other pages does not apply here: these probabilities do not change when match data is rebuilt.',
+  staleText:!D.review_ready?'Forecast bundle saved '+new Date(D.as_of).toLocaleDateString()+'. Blocked: '+D.review_blockers.join(' · ')
+    :'Forecast bundle saved '+new Date(D.as_of).toLocaleDateString()+'. Every fixture in it has been played; nothing below is an upcoming forecast.'});
 function renderStrip(){
   /* Presentation only: restates values already in the saved bundles. */
   const day=value=>new Date(value).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'});
